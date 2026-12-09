@@ -2,7 +2,7 @@ use std::fmt;
 use std::mem::size_of;
 use thiserror::Error;
 use tracing::{debug, info};
-use windows::Win32::Devices::Display::{DisplayConfigGetDeviceInfo, DisplayConfigSetDeviceInfo, GetDisplayConfigBufferSizes, QueryDisplayConfig, SetDisplayConfig, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_DEVICE_INFO_TYPE, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE, DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_TARGET_DEVICE_NAME, DISPLAYCONFIG_TARGET_DEVICE_NAME_FLAGS, DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY, QDC_ONLY_ACTIVE_PATHS, SDC_APPLY, SDC_USE_SUPPLIED_DISPLAY_CONFIG};
+use windows_sys::Win32::Devices::Display::{DisplayConfigGetDeviceInfo, DisplayConfigSetDeviceInfo, GetDisplayConfigBufferSizes, QueryDisplayConfig, SetDisplayConfig, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE, DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_TARGET_DEVICE_NAME, DISPLAYCONFIG_TARGET_DEVICE_NAME_FLAGS, DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY, QDC_ONLY_ACTIVE_PATHS, SDC_APPLY, SDC_USE_SUPPLIED_DISPLAY_CONFIG};
 
 pub const DPI_VALUES: [i32; 12] = [100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500];
 
@@ -156,8 +156,8 @@ fn get_display_config() -> Result<(Vec<DISPLAYCONFIG_PATH_INFO>, Vec<DISPLAYCONF
             &raw mut path_count,
             &raw mut mode_count,
         );
-        if result.0 != 0 {
-            return Err(DisplayError::QueryDisplayConfig(result.0));
+        if result != 0 {
+            return Err(DisplayError::QueryDisplayConfig(result));
         }
 
         let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); path_count as usize];
@@ -169,10 +169,10 @@ fn get_display_config() -> Result<(Vec<DISPLAYCONFIG_PATH_INFO>, Vec<DISPLAYCONF
             paths.as_mut_ptr(),
             &raw mut mode_count,
             modes.as_mut_ptr(),
-            None,
+            std::ptr::null_mut(),
         );
-        if result.0 != 0 {
-            return Err(DisplayError::QueryDisplayConfig(result.0));
+        if result != 0 {
+            return Err(DisplayError::QueryDisplayConfig(result));
         }
 
         debug!("Retrieved {} paths and {} modes", path_count, mode_count);
@@ -216,7 +216,7 @@ fn get_display_name_from_path(path: &DISPLAYCONFIG_PATH_INFO) -> Result<String> 
 fn get_display_scaling_from_path(path: &DISPLAYCONFIG_PATH_INFO) -> Result<(i32, i32)> {
     let mut dpi_info = DpiScaleGet {
         header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
-            r#type: DISPLAYCONFIG_DEVICE_INFO_TYPE(-3i32),
+            r#type: -3i32,
             size: u32::try_from(size_of::<DpiScaleGet>())?,
             adapterId: path.sourceInfo.adapterId,
             id: path.sourceInfo.id,
@@ -273,8 +273,10 @@ fn apply_display_resolution(
         mode.Anonymous.sourceMode.height = config.height;
 
         let result = SetDisplayConfig(
-            Some(&paths),
-            Some(&modes),
+            u32::try_from(paths.len())?,
+            paths.as_ptr(),
+            u32::try_from(modes.len())?,
+            modes.as_ptr(),
             SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG,
         );
 
@@ -315,7 +317,7 @@ fn apply_display_scaling(display: &DisplayInfo, config: &DisplayConfig) -> Resul
     unsafe {
         let mut dpi_set = DpiScaleSet {
             header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
-                r#type: DISPLAYCONFIG_DEVICE_INFO_TYPE(-4i32),
+                r#type: -4i32,
                 size: u32::try_from(size_of::<DpiScaleSet>())?,
                 adapterId: path.sourceInfo.adapterId,
                 id: display.source_id,
