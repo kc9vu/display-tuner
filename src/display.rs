@@ -1,28 +1,28 @@
 use std::fmt;
 use std::mem::size_of;
 use thiserror::Error;
-use tracing::{debug, info};
+use tracing::debug;
 use windows_sys::Win32::Devices::Display::{DisplayConfigGetDeviceInfo, DisplayConfigSetDeviceInfo, GetDisplayConfigBufferSizes, QueryDisplayConfig, SetDisplayConfig, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE, DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_TARGET_DEVICE_NAME, DISPLAYCONFIG_TARGET_DEVICE_NAME_FLAGS, DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY, QDC_ONLY_ACTIVE_PATHS, SDC_APPLY, SDC_USE_SUPPLIED_DISPLAY_CONFIG};
 
 pub const DPI_VALUES: [i32; 12] = [100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500];
 
 #[derive(Debug, Error)]
 pub enum DisplayError {
-    #[error("Failed to query display config: {0}")]
+    #[error("查询显示配置失败：{0}")]
     QueryDisplayConfig(u32),
 
-    #[error("Failed to get monitor friendly name: {0}")]
+    #[error("获取显示器友好名称失败：{0}")]
     GetMonitorFriendlyName(i32),
-    #[error("Failed to get DPI info: {0}")]
+    #[error("获取 DPI 信息失败：{0}")]
     GetDpiInfo(i32),
-    #[error("DPI index out of range")]
+    #[error("DPI 索引超出范围")]
     DpiIndexOutOfRange,
 
-    #[error("Failed to set display configuration: {0}")]
+    #[error("设置显示配置失败：{0}")]
     SetDisplayConfig(i32),
-    #[error("Failed to set DPI scaling: {0}")]
+    #[error("设置 DPI 缩放失败：{0}")]
     SetDpiScaling(i32),
-    #[error("Integer conversion error: {0}")]
+    #[error("整数转换错误：{0}")]
     IntConversionError(#[from] std::num::TryFromIntError),
 }
 
@@ -40,14 +40,14 @@ pub struct DisplayInfo {
 
 impl fmt::Display for DisplayInfo {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // Example: [id:12345] My Monitor — 2560x1440 @ 125% (rec 150%)
+        // 示例：[id:12345] My Monitor — 2560x1440 @ 125%（推荐 150%）
         write!(
             f,
             "[id:{}] {} — {}x{} @ {}%",
             self.source_id, self.friendly_name, self.width, self.height, self.scaling_current
         )?;
         if self.scaling_recommended != self.scaling_current {
-            write!(f, " (rec {}%)", self.scaling_recommended)?;
+            write!(f, "（推荐 {}%）", self.scaling_recommended)?;
         }
         Ok(())
     }
@@ -80,7 +80,7 @@ pub fn enumerate_displays() -> Result<Vec<DisplayInfo>> {
     let (paths, modes) = get_display_config()?;
 
     for path in &paths {
-        debug!("Processing path...");
+        debug!("正在处理显示路径……");
 
         let source_mode_idx;
         unsafe {
@@ -88,13 +88,13 @@ pub fn enumerate_displays() -> Result<Vec<DisplayInfo>> {
         }
 
         if source_mode_idx == 0xFFFF_FFFF || source_mode_idx >= modes.len() {
-            debug!("Skipping invalid mode index: {}", source_mode_idx);
+            debug!("跳过无效的模式索引：{}", source_mode_idx);
             continue;
         }
 
         let mode = &modes[source_mode_idx];
         if mode.infoType != DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE {
-            debug!("Skipping non-source mode");
+            debug!("跳过非源模式");
             continue;
         }
 
@@ -115,7 +115,7 @@ pub fn enumerate_displays() -> Result<Vec<DisplayInfo>> {
             scaling_current: scaling.0,
             scaling_recommended: scaling.1,
         };
-        info!("{disp}");
+        debug!("{disp}");
         displays.push(disp);
     }
 
@@ -130,7 +130,7 @@ pub fn apply_display_config(
     let scaling_changed = display.scaling_current != config.scaling;
 
     if !resolution_changed && !scaling_changed {
-        debug!("Display configuration already matches target, skipping");
+        debug!("显示配置已与目标一致，跳过");
         return Ok(());
     }
 
@@ -175,7 +175,7 @@ fn get_display_config() -> Result<(Vec<DISPLAYCONFIG_PATH_INFO>, Vec<DISPLAYCONF
             return Err(DisplayError::QueryDisplayConfig(result));
         }
 
-        debug!("Retrieved {} paths and {} modes", path_count, mode_count);
+        debug!("获取到 {} 条路径和 {} 个模式", path_count, mode_count);
 
         Ok((paths, modes))
     }
@@ -253,9 +253,9 @@ fn apply_display_resolution(
     let old_height = display.height;
     let new_width = config.width;
     let new_height = config.height;
-    info!(
+    debug!(
             old_width,
-            old_height, new_width, new_height, "Changing resolution"
+            old_height, new_width, new_height, "正在修改分辨率"
         );
 
     let (paths, mut modes) = get_display_config()?;
@@ -284,7 +284,7 @@ fn apply_display_resolution(
             return Err(DisplayError::SetDisplayConfig(result));
         }
 
-        info!("Resolution changed successfully");
+        debug!("分辨率修改成功");
     }
 
     Ok(())
@@ -293,7 +293,7 @@ fn apply_display_resolution(
 fn apply_display_scaling(display: &DisplayInfo, config: &DisplayConfig) -> Result<()> {
     let old_scaling = display.scaling_current;
     let new_scaling = config.scaling;
-    info!(old_scaling, new_scaling, "Changing DPI scaling");
+    debug!(old_scaling, new_scaling, "正在修改 DPI 缩放");
 
     let (paths, _modes) = get_display_config()?;
     let path = paths
@@ -330,7 +330,7 @@ fn apply_display_scaling(display: &DisplayInfo, config: &DisplayConfig) -> Resul
             return Err(DisplayError::SetDpiScaling(result));
         }
 
-        info!("DPI scaling changed successfully");
+        debug!("DPI 缩放修改成功");
     }
 
     Ok(())

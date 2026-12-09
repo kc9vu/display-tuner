@@ -29,3 +29,4 @@ display-tuner set --all --scaling 175
 Notes
 
 - The `--id` value is the source id printed by `list`.
+- Logs go to stderr. The default level is `info`; override it with `RUST_LOG`, e.g. `RUST_LOG=debug display-tuner list`.

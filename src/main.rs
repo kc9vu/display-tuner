@@ -1,6 +1,7 @@
 use anyhow::{anyhow, Result};
 use clap::{Parser, Subcommand};
 use display_tuner::display::{apply_display_config, enumerate_displays, DisplayConfig};
+use tracing_subscriber::EnvFilter;
 
 #[derive(Parser, Debug)]
 #[command(name = "display-tuner", about = "Tune Windows display resolution and scaling", version)]
@@ -36,10 +37,13 @@ struct SetArgs {
     scaling: Option<i32>,
 }
 
+fn init_logging() {
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    tracing_subscriber::fmt().with_env_filter(filter).init();
+}
+
 fn main() -> Result<()> {
-    //let subscriber = tracing_subscriber::fmt()
-    //    .finish();
-    //tracing::subscriber::set_global_default(subscriber)?;
+    init_logging();
 
     let cli = Cli::parse();
     
@@ -57,12 +61,12 @@ fn main() -> Result<()> {
                 if let Some(id) = args.id {
                     displays.retain(|d| d.source_id == id);
                 } else {
-                   return Err(anyhow!("No display source id specified"));
+                   return Err(anyhow!("未指定显示器源 ID"));
                 }
             }
 
             if displays.is_empty() {
-                return Err(anyhow!("No matching displays found"));
+                return Err(anyhow!("未找到匹配的显示器"));
             }
 
             for disp in &displays {
@@ -72,7 +76,10 @@ fn main() -> Result<()> {
                         height: args.height.unwrap_or(disp.height),
                         scaling: args.scaling.unwrap_or(disp.scaling_current),
                     };
-                println!("Applying to display {}: {target:?}", disp.source_id);
+                println!(
+                    "正在应用到显示器 {}：{}x{} @ {}%",
+                    disp.source_id, target.width, target.height, target.scaling
+                );
                 apply_display_config(disp, &target)?;
             }
         }
